@@ -86,6 +86,7 @@ export function showGate(msg){
   $('#gateGuest').hidden = !noStore;
   if(noStore){
     const st=API.srv.setup||{}, why=API.srv.offline ? '서버 함수(/api/health)에 연결하지 못했어요.'
+      : String(st.firebaseAdmin||'').startsWith('error') ? 'Firebase 서버 도구를 불러오지 못했어요(Node 버전 확인: Vercel → Settings → Node.js Version을 22.x로).'
       : st.serviceAccount==='missing' ? '배포 설정에 FIREBASE_SERVICE_ACCOUNT가 없어요(넣은 뒤 다시 배포해야 적용돼요).'
       : String(st.serviceAccount||'').startsWith('invalid') ? 'FIREBASE_SERVICE_ACCOUNT 값이 올바르지 않아요: '+st.serviceAccount.replace(/^invalid: /,'') : '';
     $('#gateMsg').innerHTML='지금은 서버 저장소가 연결되지 않아 로그인할 수 없어요. ‘저장 없이 둘러보기’로 연습할 수 있어요(기록은 저장되지 않아요).'

@@ -8,9 +8,14 @@
      FIREBASE_WEB_CONFIG       웹 앱 설정(JSON). Firebase 콘솔 → 프로젝트 설정 → 내 앱 → SDK 설정 및 구성의 firebaseConfig
                                예) {"apiKey":"...","authDomain":"xxx.firebaseapp.com","projectId":"xxx","appId":"..."}
    웹 앱 설정 값은 공개돼도 되는 값이에요(브라우저가 구글 로그인 창을 띄울 때 써요). 서비스 계정 키는 절대 공개하면 안 돼요. */
-import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getAuth } from 'firebase-admin/auth';
+/* firebase-admin은 '불러오다 실패해도 서버 함수 전체가 죽지 않게' 따로 불러요.
+   (예: Vercel의 Node 버전이 맞지 않을 때) 실패하면 /api/health?check=1 에 이유가 나와요. */
+let A = null, LOAD_ERR = '';
+try{
+  const [app, firestore, auth] = await Promise.all([import('firebase-admin/app'), import('firebase-admin/firestore'), import('firebase-admin/auth')]);
+  A = { initializeApp: app.initializeApp, cert: app.cert, getApps: app.getApps, getFirestore: firestore.getFirestore, getAuth: auth.getAuth };
+}catch(e){ LOAD_ERR = String(e && e.message || e).slice(0, 300); console.error('[firebase-admin 불러오기 실패]', e); }
+const need = () => { if(!A) throw Object.assign(new Error('Firebase 서버 도구를 불러오지 못했어요: ' + LOAD_ERR), { code:'nostore' }); return A; };
 
 /* 환경 변수 값 읽기: 붙여 넣을 때 흔한 실수(앞뒤 따옴표, 따옴표로 한 번 더 감싼 JSON, base64)를 너그럽게 받아요 */
 function looseJson(raw){
@@ -48,16 +53,18 @@ export function setupDiag(){
   const sa = serviceAccount(); webConfig();
   return { serviceAccount: DIAG.sa, webConfig: DIAG.web, projectId: sa ? sa.project_id : '',
     webProjectId: (webConfig() || {}).projectId || '', appSecret: String(process.env.APP_SECRET || '').length >= 32 ? 'ok' : (process.env.APP_SECRET ? 'invalid: 32자보다 짧아요' : 'missing'),
-    ownerEmail: process.env.OWNER_EMAIL ? 'ok' : 'missing' };
+    ownerEmail: process.env.OWNER_EMAIL ? 'ok' : 'missing',
+    firebaseAdmin: A ? 'ok' : 'error: ' + LOAD_ERR, node: process.version };
 }
 
-export function firebaseReady(){ return !!(globalThis.__ivTestFirestore || serviceAccount()); }   // __ivTestFirestore: 자동 테스트용 가짜 저장소
+export function firebaseReady(){ return !!(globalThis.__ivTestFirestore || (A && serviceAccount())); }   // __ivTestFirestore: 자동 테스트용 가짜 저장소
 
 let APP = null;
 export function app(){
   if(APP) return APP;
   const sa = serviceAccount();
   if(!sa) throw Object.assign(new Error('Firebase 서비스 계정(FIREBASE_SERVICE_ACCOUNT)이 설정되지 않았어요.'), { code:'nostore' });
+  const { getApps, initializeApp, cert } = need();
   APP = getApps()[0] || initializeApp({ credential: cert(sa), projectId: sa.project_id });
   return APP;
 }
@@ -65,7 +72,7 @@ let FS = null;
 export function fs(){
   if(globalThis.__ivTestFirestore) return globalThis.__ivTestFirestore;
   if(FS) return FS;
-  FS = getFirestore(app());
+  FS = need().getFirestore(app());
   try{ FS.settings({ ignoreUndefinedProperties: true }); }catch(e){}
   return FS;
 }
@@ -73,7 +80,7 @@ export function fs(){
 /* 구글 로그인 확인: 브라우저가 보낸 ID 토큰이 우리 Firebase 프로젝트에서 발급된 진짜인지 검사해요 */
 export async function verifyGoogle(idToken){
   if(globalThis.__ivTestVerify) return globalThis.__ivTestVerify(idToken);   // 자동 테스트용
-  const d = await getAuth(app()).verifyIdToken(String(idToken || ''), true);
+  const d = await need().getAuth(app()).verifyIdToken(String(idToken || ''), true);
   const provider = d.firebase && d.firebase.sign_in_provider;
   if(provider !== 'google.com') throw Object.assign(new Error('구글 계정으로만 교사 로그인할 수 있어요.'), { status:403 });
   if(!d.email || d.email_verified === false) throw Object.assign(new Error('이메일이 확인된 구글 계정이 필요해요.'), { status:403 });

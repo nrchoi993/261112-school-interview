@@ -71,7 +71,8 @@ GitHub에 올리고 **Vercel**로 배포해요.
 | `"appSecret":"missing"` | `APP_SECRET`(32자 이상)이 없어요. 학생 로그인은 되지만 교사가 AI 키를 저장할 수 없어요. |
 | `"firestore": "…데이터베이스가 아직 없어요"` | Firebase 콘솔 → Firestore Database → **데이터베이스 만들기**를 해 주세요. |
 | `"firestore":"ok"`, `"storage":"firestore"` | 연결 완료. 사이트를 새로고침하세요. |
-| 페이지가 안 열리거나 500 오류 | Vercel → Deployments → 최근 배포 → **Functions / Logs**에서 오류를 확인하세요. |
+| `"firebaseAdmin":"error: …"` | Firebase 서버 도구를 불러오지 못했어요. Vercel → Settings → General → **Node.js Version**을 `22.x`로 바꾸고 다시 배포하세요(`package.json`에도 22.x로 적혀 있어요). |
+| `500 FUNCTION_INVOCATION_FAILED` 화면 | 서버 함수가 시작하자마자 멈췄어요. 위처럼 Node.js 버전을 22.x로 맞추고 다시 배포하세요. 그래도 나오면 그 화면의 **VIEW LOGS**(또는 Vercel → Logs)의 빨간 오류 줄을 확인하세요. |
 
 ### 1-3. Netlify에 올리기 (같은 GitHub 저장소로)
 1. Netlify → **Add new project → Import an existing project** → GitHub 저장소 선택. 빌드 설정은 `netlify.toml`에 있어서 따로 바꿀 것이 없어요(빌드 `npm run build`, 공개 폴더 `dist`, 함수 폴더 `netlify/functions`).
