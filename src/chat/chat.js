@@ -6,6 +6,7 @@ import { ADV, CATS, FRAMES, Q } from '../data/questions.js';
 import { SCHED } from '../data/schedule.js';
 import { schoolTracks } from '../data/schools.js';
 import { TRACKS } from '../data/tracks.js';
+import { DATASET } from '../data/dataset.js';
 import { analyze, gradeOf } from '../feedback/rules.js';
 import { $, esc, pick } from '../lib/dom.js';
 import { statsOf } from '../records/records.js';
@@ -288,7 +289,7 @@ export function schoolInfoHTML(s, compact){
     <p><b>특별전형</b></p><ul>${s.sp.map(([n,ds])=>`<li><b>${esc(n)}</b>: ${esc(ds)}</li>`).join('')}</ul>
     <p><b>미래인재 특별전형 배점(100점)</b><br>${esc(s.ev)}</p>
     ${s.tips.length?`<p><b>면접 준비 포인트</b></p><ul>${s.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
-    <p class="time-note">출처: 2027학년도 특성화고 신입생 입학전형 요강(서울시교육청) ${esc(s.pg)}쪽${s.hp?` · <a href="${esc(s.hp)}" target="_blank" rel="noopener">학교 홈페이지</a>`:''}</p>`;
+    <p class="time-note">출처: ${esc(DATASET.label)}${s.pg?' '+esc(s.pg)+'쪽':''}${s.hp?` · <a href="${esc(s.hp)}" target="_blank" rel="noopener">학교 홈페이지</a>`:''}</p>`;
 }
 export function showSchoolMsg(){
   const t=TRACKS[S.profile.track];
@@ -297,12 +298,12 @@ export function showSchoolMsg(){
     <ul><li>관련 자격증: ${t.certs.map(esc).join(', ')}</li><li>진로 예시: ${t.jobs.map(esc).join(', ')}</li></ul>
     <p class="time-note">학과에서 배우는 내용·자격증을 지원동기와 학업계획 답변에 넣으면 ‘학교·학과 연계’ 점수가 올라가요.</p>`;
   if(s) bot(schoolInfoHTML(s)+trackPart);
-  else bot(`<p>${schoolName()?`<b>${esc(schoolName())}</b>은(는) 서울 특성화고 67개교 목록에 없어요. 학교 이름을 다시 확인하거나 하이잡(high-job.sen.go.kr)에서 요강을 확인하세요.`:'수험표에서 지원 학교를 고르면 학과, 특별전형, 면접 배점을 함께 보여 드려요.'}</p>`+trackPart);
+  else bot(`<p>${schoolName()?`<b>${esc(schoolName())}</b>은(는) 서울 특성화고 ${DATASET.count}개교 목록에 없어요. 학교 이름을 다시 확인하거나 하이잡(high-job.sen.go.kr)에서 요강을 확인하세요.`:'수험표에서 지원 학교를 고르면 학과, 특별전형, 면접 배점을 함께 보여 드려요.'}</p>`+trackPart);
   if(!S.awaiting) idleChips();
 }
 
 export function showScheduleMsg(){
-  bot(`<p>2027학년도 서울 특성화고 전형 일정이에요.</p><ul>${SCHED.map(x=>`<li><b>${x.t}</b>: ${x.s}</li>`).join('')}</ul>
+  bot(`<p>${DATASET.year}학년도 서울 특성화고 전형 일정이에요.</p><ul>${SCHED.map(x=>`<li><b>${x.t}</b>: ${x.s}</li>`).join('')}</ul>
     <p class="time-note">출처: 하이잡(서울시교육청), 서울진로진학정보센터. 학교별 세부 일정은 입학전형 요강을 확인하세요.</p>`);
   if(!S.awaiting) idleChips();
 }
@@ -380,7 +381,7 @@ function initTypingMode(){
    서버 받아쓰기(AI)를 쓸 수 있으면: 녹음 → 받아쓰기 → 입력칸에 넣기(고친 뒤 보내기). 아이폰·안드로이드 모두 돼요.
    쓸 수 없으면: 브라우저 음성 인식(크롬·엣지 등)으로 바로 받아 적어요.
    마이크는 말하는 동안에만 켜고 끝나면 바로 꺼요. */
-const VOICE={ rec:null, stream:null, chunks:[], t0:0, tick:null, sr:null, base:'' };
+const VOICE={ rec:null, stream:null, chunks:[], t0:0, tick:null, sr:null, base:'', idle:0 };
 function recNote(text, kind){
   const n=$('#recNote'); n.hidden=!text; n.textContent=text||''; n.dataset.k=kind||'';
 }
@@ -402,7 +403,10 @@ function initVoiceInput(){
 }
 async function startVoice(){
   const btn=$('#micBtn');
-  try{ VOICE.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}}); }
+  // 마이크 연결을 2분 동안 유지해서, 연달아 말로 답할 때 권한을 다시 묻지 않게 해요
+  clearTimeout(VOICE.idle);
+  const alive=VOICE.stream&&VOICE.stream.getAudioTracks().some(t=>t.readyState==='live');
+  try{ if(!alive) VOICE.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true}}); VOICE.stream.getAudioTracks().forEach(t=>t.enabled=true); }
   catch(e){ recNote(e&&e.name==='NotAllowedError'?'마이크 사용을 허락하지 않았어요. 주소창의 자물쇠(또는 aA) 메뉴에서 마이크를 허용해 주세요.':'마이크를 찾지 못했어요.'); return; }
   const mt=pickMime(['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus']);
   VOICE.chunks=[];
@@ -419,7 +423,8 @@ async function stopVoice(){
   const btn=$('#micBtn'), rec=VOICE.rec; if(!rec) return;
   clearInterval(VOICE.tick); VOICE.rec=null;
   const blob=await new Promise(res=>{ rec.onstop=()=>res(VOICE.chunks.length?new Blob(VOICE.chunks,{type:rec.mimeType||VOICE.chunks[0].type}):null); try{ rec.stop(); }catch(e){ res(null); } });
-  VOICE.stream&&VOICE.stream.getTracks().forEach(t=>t.stop()); VOICE.stream=null;
+  if(VOICE.stream){ VOICE.stream.getAudioTracks().forEach(t=>t.enabled=false);
+    VOICE.idle=setTimeout(()=>{ if(!VOICE.rec&&VOICE.stream){ VOICE.stream.getTracks().forEach(t=>t.stop()); VOICE.stream=null; } },120000); }
   btn.setAttribute('aria-pressed','false'); micLabel('말로 답하기');
   if(!blob||blob.size<1500){ recNote('소리가 녹음되지 않았어요. 다시 눌러 말해 보세요.'); return; }
   btn.disabled=true; recNote('받아쓰는 중이에요…','busy');
@@ -469,7 +474,7 @@ export function greet(kind){
     <li><b>답하고 평가표 보기</b><span>‘~습니다’ 말투로 1분(250~350자) 안팎. 글이나 말로 답해요.</span></li>
   </ol>
   <p class="time-note">말로 실전처럼 연습하려면 <b>실전 면접</b> 탭 · ${aiNote}${AUTH.guest?' · 저장 없이 둘러보는 중(기록이 남지 않아요)':''}</p>
-  ${ADMIN.on ? `<p class="time-note">교사: 모델 <code>${esc(API.model)}</code> · ${API.key?'서버에 API 키 있음':'서버에 API 키 없음(Vercel 환경 변수 <code>OPENAI_API_KEY</code>)'} · 저장소 ${esc(STORE_LABEL[API.srv&&API.srv.storage]||'-')}</p>` : ''}`);
+  ${ADMIN.on ? `<p class="time-note">교사: ${API.key?`AI ${esc(API.providerLabel)} · <code>${esc(API.model)}</code>`:'AI 키 없음(설정 탭에서 넣어 주세요)'} · 저장소 ${esc(STORE_LABEL[API.srv&&API.srv.storage]||'-')}</p>` : ''}`);
   idleChips();
 }
 export function resetChat(kind){

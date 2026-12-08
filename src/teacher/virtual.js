@@ -41,6 +41,5 @@ export async function exitVirtual(){
   location.href=location.pathname;
 }
 export function initVirtual(){
-  $('#vGo').onclick=()=>{ const id=$('#vSel').value; if(id) enterVirtual(id); };
   $('#vExit').onclick=exitVirtual;
 }

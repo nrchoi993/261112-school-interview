@@ -9,6 +9,7 @@
 import { API, sessionToken } from '../ai/api.js';
 import { setMouth, setSpeaking } from './interviewers.js';
 import { LIVE, liveSub } from './state.js';
+import { micLive } from './devices.js';
 
 /* ---------- 짧은 소리 파일 만들기 (무음, 삐 소리) ---------- */
 function wavURL(seconds, freq, vol){
@@ -29,7 +30,11 @@ export const PLAYER=new Audio();
 PLAYER.preload='auto'; PLAYER.setAttribute('playsinline',''); PLAYER.setAttribute('webkit-playsinline','');
 
 /* iPhone 소리 모드: 'playback'(미디어 재생) ↔ 'play-and-record'(녹음) */
-export function setAudioMode(kind){ try{ if(navigator.audioSession) navigator.audioSession.type=kind; }catch(e){} }
+export function setAudioMode(kind){
+  // 마이크를 연결해 둔 채로 'playback'으로 바꾸면 iPhone이 마이크를 멈춰 버려요. 그때는 브라우저에 맡겨요(auto).
+  if(kind==='playback' && micLive()) kind='auto';
+  try{ if(navigator.audioSession) navigator.audioSession.type=kind; }catch(e){}
+}
 
 export async function ensureAudio(){
   if(!LIVE.ctx){ const AC=window.AudioContext||window.webkitAudioContext; if(AC) LIVE.ctx=new AC(); }

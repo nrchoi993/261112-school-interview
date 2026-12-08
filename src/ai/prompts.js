@@ -1,5 +1,7 @@
 /* AI에게 주는 지시문: 지원 정보, 채점 기준, 코치 역할 */
 import { TRACKS } from '../data/tracks.js';
+import { DATASET } from '../data/dataset.js';
+import { SCHED } from '../data/schedule.js';
 import { curSchool, fill, S, schoolName } from '../state.js';
 
 /* ---------- 요청에 넣을 지원 정보(컨텍스트) ---------- */
@@ -14,7 +16,7 @@ export function applicantContext(){
     s?`이 학교 미래인재 특별전형 배점(100점): ${s.ev}`:'',
     s&&s.tips.length?`이 학교 면접 관련 정보: ${s.tips.join(' / ')}`:'',
     `이 계열에서 배우는 것: ${t.learn} 관련 자격증: ${t.certs.join(', ')}. 진로 예시: ${t.jobs.join(', ')}`,
-    '공통 전형 정보(2027학년도 서울 특성화고 요강): 미래인재 특별전형은 대체로 출결 20~30점, 봉사 10~20점(시간과 관계없이 만점), 심층면접 60점 안팎. 일반전형은 면접 없이 내신 순 선발. 특별전형 원서접수 11.23~24, 면접 11.25~26(학교별), 발표 11.27.'
+    `공통 전형 정보(${DATASET.year}학년도 서울 특성화고): 미래인재 특별전형은 대체로 출결·봉사·심층면접(60점 안팎)으로 평가하고, 일반전형은 면접 없이 내신 순 선발. 일정: ${SCHED.map(x=>x.t+' '+x.s).join(' / ')}`
   ].filter(Boolean).join('\n');
 }
 

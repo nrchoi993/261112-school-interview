@@ -9,6 +9,7 @@ function localApi(){
   return {
     name: 'local-vercel-api',
     configureServer(server){
+      process.env.IV_LOCAL_DEV = '1';   // 내 컴퓨터 개발 서버라는 표시(개발용 로그인·메모리 저장소 허용)
       server.middlewares.use(async (req, res, next) => {
         const m = req.url && req.url.match(/^\/api\/([a-z]+)(?:\?|$)/);
         if(!m) return next();

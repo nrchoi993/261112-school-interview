@@ -8,7 +8,8 @@ import { $, esc, pick } from '../lib/dom.js';
 import { IV_NAME, setSpeaking } from './interviewers.js';
 import { calibrate, FACE, faceReady, faceSupported, preloadFace, startFace, stopFace, summarizeFace } from './face.js';
 import { averageDelivery, talkSheetHTML } from './report.js';
-import { closeMedia, closeMic, openCamera, openMic, primeMic, serverSTT, startBrowserSR, startRecording, stopBrowserSR, stopRec, transcribe } from './media.js';
+import { initDevices, releaseAV, requestAV } from './devices.js';
+import { closeMedia, closeMic, openCamera, openMic, serverSTT, startBrowserSR, startRecording, stopBrowserSR, stopRec, transcribe } from './media.js';
 import { countFillers, fillerBreakdown, LIVE, renderLiveEnv, liveButtons, liveStatus, liveSub, voiceFor } from './state.js';
 import { beep, fetchTTS, speak, stopSpeaking, unlockAudio } from './voice.js';
 import { fillerMark, fmtSec } from '../records/records.js';
@@ -31,7 +32,7 @@ export async function liveStart(){
   LIVE.state='intro';
   liveButtons(null,{label:'그만하기',fn:()=>liveStop(false)});
   liveStatus('카메라와 마이크를 켜고 있어요…','브라우저가 권한을 물으면 ‘허용’을 눌러 주세요.');
-  const note=[await openCamera(), await primeMic()].filter(Boolean).join(' ');
+  const note=await openCamera();
   // 시선·자세 분석: 카메라가 켜져 있을 때만. 인사말을 듣는 동안 분석 파일을 받아 둬요
   LIVE.faceWant = $('#lvFace').value==='on' && !!LIVE.cam;
   LIVE.faceMode = !LIVE.cam ? 'off' : !LIVE.faceWant ? 'off' : faceSupported() ? 'loading' : 'unsupported';
@@ -352,7 +353,17 @@ function placeSelfcam(){
   if(inBar && cam.parentNode!==bar) bar.prepend(cam);
   if(!inBar && cam.parentNode===bar) bar.before(cam);
 }
+/* 실전 면접 탭에 들어오면 카메라·마이크를 한 번 연결해 두고, 떠나면 꺼요 */
+export function liveTabEnter(){
+  if(!$('#gate').hidden) return;
+  requestAV($('#lvCam').value==='on');
+}
+export function liveTabLeave(){
+  if(['idle','done'].includes(LIVE.state)) releaseAV();
+}
 export function initLive(){
+  initDevices();
+  $('#lvCam').addEventListener('change',()=>{ if(LIVE.state==='idle'||LIVE.state==='done'){ if($('#lvCam').value==='off') releaseAV(); liveTabEnter(); } });
   $('#liveRepeat').onclick=repeatQuestion;
   placeSelfcam(); matchMedia('(max-width:760px)').addEventListener('change',placeSelfcam);
   if('ResizeObserver' in window) new ResizeObserver(placeSelfcam).observe($('#stage')); else addEventListener('resize',placeSelfcam);

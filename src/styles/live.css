@@ -62,9 +62,10 @@
 .btn:disabled{opacity:.4;cursor:default}
 .live-setup{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--soft)}
 .live-setup h4{margin:0 0 10px;font-size:15px}
-.set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px}
+.set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:10px 14px}
+.set-grid label{min-width:0}
 .set-grid label{display:grid;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
-.set-grid select{border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;background:#fff;font-size:14px;color:var(--ink)}
+.set-grid select{border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;background:#fff;font-size:14px;color:var(--ink);min-width:0;max-width:100%;width:100%}
 .set-note{font-size:12.5px;color:var(--ink-2);margin:10px 0 0}
 .live-type{display:flex;gap:8px;align-items:flex-end}
 .live-type textarea{flex:1;min-height:80px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
@@ -109,3 +110,27 @@
 /* 시선 기준 맞추기 */
 .calib-dot{width:22px;height:22px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 6px rgba(255,200,61,.35),0 0 0 14px rgba(255,200,61,.15);animation:calibPulse 1s ease-in-out infinite}
 @keyframes calibPulse{50%{transform:scale(1.25)}}
+
+/* ---------- 카메라·마이크 확인 (면접 시작 전) ---------- */
+.dev-check{display:grid;grid-template-columns:168px minmax(0,1fr);gap:16px;align-items:start;padding:14px;border:1.5px solid var(--line);border-radius:16px;background:#fff}
+.live.running .dev-check{display:none}
+.dev-prev{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:var(--ink);display:grid;place-items:center}
+.dev-prev video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.dev-ph{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;background:var(--ink);color:#fff}
+.dev-ph[hidden]{display:none}
+.dev-info h4{margin:0 0 6px;font-size:15.5px}
+.dev-st{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px;font-size:14px;font-weight:700}
+.dev-st li::before{display:inline-block;width:1.4em;font-weight:900}
+.dev-st li.ok{color:var(--ok,#167a4a)} .dev-st li.ok::before{content:"✓"}
+.dev-st li.bad{color:#b4232d} .dev-st li.bad::before{content:"!"}
+.dev-st li.wait{color:var(--muted)} .dev-st li.wait::before{content:"…"}
+.dev-st li.na{color:var(--muted)} .dev-st li.na::before{content:"–"}
+.dev-help{margin:0 0 8px;font-size:13.5px;line-height:1.6;color:var(--ink-2);background:var(--yellow-soft);border-radius:10px;padding:8px 10px;display:grid;gap:4px}
+.dev-help[hidden]{display:none}
+.dev-help .dev-again{font-weight:800;color:var(--ink)}
+.dev-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dev-row select{min-width:0;flex:1 1 200px;max-width:100%}
+@media (max-width:760px){
+  .dev-check{grid-template-columns:96px minmax(0,1fr);gap:12px;padding:12px}
+  .dev-ph{font-size:26px}
+}

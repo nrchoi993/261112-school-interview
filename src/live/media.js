@@ -3,42 +3,41 @@ import { API, sessionToken } from '../ai/api.js';
 import { $ } from '../lib/dom.js';
 import { LIVE } from './state.js';
 import { setAudioMode } from './voice.js';
+import { AV, camLive, camStream, micLive, micOn, micStream, requestAV } from './devices.js';
 
 /* ---------- 카메라·마이크 ----------
-   카메라는 면접 내내 켜 두지만, 마이크는 학생이 답하는 동안에만 켜요.
-   휴대폰은 마이크가 켜져 있으면 소리를 '통화'로 내보내서(수화기·통화 볼륨) 면접관 목소리가 안 들리기 때문이에요.
-   echoCancellation(에코 제거)도 끄면 안드로이드가 통화 모드로 바뀌지 않아요. 답하는 동안에는 소리를 틀지 않으니 괜찮아요. */
-const MIC={echoCancellation:false,noiseSuppression:true,autoGainControl:true};
-const gum=c=>navigator.mediaDevices.getUserMedia(c);
+   연결은 devices.js가 맡아요. 실전 면접 탭에 들어올 때 한 번 받아 두고, 면접 내내 그대로 써요.
+   마이크는 연결해 둔 채 꺼 두었다가(enabled=false) 학생이 답할 때만 켜요. 그래서 답할 때마다 권한을 묻지 않아요.
+   '답할 때만 마이크 켜기'를 고르면 예전처럼 답이 끝날 때마다 마이크 연결을 끊어요(휴대폰에서 면접관 소리가 작을 때).
+   echoCancellation(에코 제거)는 꺼요. 안드로이드가 통화 모드로 바뀌어 소리가 작아지는 것을 막아요. */
 export async function openCamera(){
   const wantCam=$('#lvCam').value==='on';
-  let note='';
-  LIVE.cam=null;
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) return '이 브라우저는 카메라·마이크를 쓸 수 없어요.';
-  if(wantCam){
-    try{ LIVE.cam=await gum({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'}}); }
-    catch(e){ note='카메라를 쓸 수 없어 소리만 녹음해요.'; }
-  }
+  AV.keepMic=$('#lvMic').value!=='answer';
+  // 처음에 거절했거나 아직 연결 전이면 여기서 한 번 더 물어봐요
+  await requestAV(wantCam);
+  LIVE.cam = wantCam ? camStream() : null;
+  LIVE.micOk = micLive();
   const v=$('#camVideo');
-  if(LIVE.cam){ v.srcObject=LIVE.cam; v.hidden=false; $('#camOff').hidden=true; try{ await v.play(); }catch(e){} }
-  else{ v.hidden=true; $('#camOff').hidden=false; $('#camOff').innerHTML='🎙️<br>소리만 녹음'; }
-  return note;
+  if(LIVE.cam){ v.hidden=false; $('#camOff').hidden=true; try{ await v.play(); }catch(e){} }
+  else{ v.hidden=true; $('#camOff').hidden=false; $('#camOff').innerHTML= LIVE.micOk ? '🎙️<br>소리만 녹음' : '마이크 없음<br>글로 답해요'; }
+  const notes=[];
+  if(wantCam && !LIVE.cam) notes.push((AV.camErr?AV.camErr.short+'. ':'')+'카메라 없이 소리만 녹음해요.');
+  if(!LIVE.micOk) notes.push((AV.micErr?AV.micErr.short+'. ':'')+'글로 답해요.');
+  if(!AV.keepMic){ micOn(false); }
+  setAudioMode('playback');
+  return notes.join(' ');
 }
-/* 시작할 때 마이크 권한만 미리 받아 두고 바로 꺼요 */
-export async function primeMic(){
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ LIVE.micOk=false; return '이 브라우저는 마이크를 쓸 수 없어 글로 답해요.'; }
-  setAudioMode('play-and-record');
-  try{ const s=await gum({audio:MIC}); s.getTracks().forEach(t=>t.stop()); LIVE.micOk=true; return ''; }
-  catch(e){
-    LIVE.micOk=false;
-    $('#camOff').innerHTML='마이크 없음<br>글로 답해요';
-    return e && e.name==='NotAllowedError' ? '마이크 사용을 허락하지 않아 글로 답해요. 주소창의 자물쇠(또는 aA) 메뉴에서 마이크를 허용할 수 있어요.' : '마이크를 찾지 못해 글로 답해요.';
-  }finally{ LIVE.micClosedAt=performance.now(); setAudioMode('playback'); }
-}
+/* 예전 이름 그대로 두어요(이제 openCamera에서 함께 확인해요) */
+export async function primeMic(){ return ''; }
 export async function openMic(){
-  if(!LIVE.micOk) return false;
+  if(!micLive()){
+    if(!LIVE.micOk) return false;
+    await requestAV(false);                    // '답할 때만' 방식이거나 연결이 끊겼으면 다시 연결
+    if(!micLive()) return false;
+  }
   setAudioMode('play-and-record');
-  try{ LIVE.mic=await gum({audio:MIC}); }catch(e){ LIVE.mic=null; setAudioMode('playback'); return false; }
+  micOn(true);
+  LIVE.mic=micStream();
   if(LIVE.ctx){
     try{
       if(LIVE.ctx.state==='suspended') await LIVE.ctx.resume();
@@ -54,7 +53,11 @@ export function closeMic(){
   cancelAnimationFrame(LIVE.meterRaf);
   try{ LIVE.micSrc&&LIVE.micSrc.disconnect(); }catch(e){}
   LIVE.micAn=null; LIVE.micSrc=null;
-  if(LIVE.mic){ LIVE.mic.getTracks().forEach(t=>t.stop()); LIVE.mic=null; LIVE.micClosedAt=performance.now(); }
+  if(LIVE.mic){
+    micOn(false);
+    if(!AV.keepMic && AV.mic){ AV.mic.onended=null; AV.mic.stop(); AV.mic=null; }   // '답할 때만' 방식
+    LIVE.mic=null; LIVE.micClosedAt=performance.now();
+  }
   $('#micLevel').style.width='0';
   setAudioMode('playback');
 }
@@ -82,11 +85,12 @@ export function meterLoop(){
   };
   step();
 }
+/* 면접이 끝나면 녹화 상태만 정리해요. 카메라·마이크 연결은 실전 면접 탭을 떠날 때 끊어요 */
 export function closeMedia(){
   closeMic();
-  if(LIVE.cam) LIVE.cam.getTracks().forEach(t=>t.stop());
-  LIVE.cam=null; $('#camVideo').srcObject=null; $('#camVideo').hidden=true;
-  $('#camOff').hidden=false; $('#camOff').innerHTML='내 모습<br>(시작하면 켜져요)';
+  LIVE.cam=null;
+  const v=$('#camVideo'); v.hidden=!camLive(); $('#camOff').hidden=camLive();
+  $('#camOff').innerHTML='내 모습<br>(시작하면 켜져요)';
 }
 export const pickMime=list=>window.MediaRecorder&&MediaRecorder.isTypeSupported ? (list.find(t=>MediaRecorder.isTypeSupported(t))||'') : '';
 export function startRecording(){
@@ -118,7 +122,24 @@ export function stopRec(rec, chunks){
 export function blobToB64(blob){
   return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(',')[1]||''); fr.onerror=rej; fr.readAsDataURL(blob); });
 }
+/* Gemini는 webm 소리를 읽지 못해서, 12kHz 한 채널 wav로 바꿔 보내요(90초 ≈ 2.2MB) */
+export async function toWav(blob, rate=12000){
+  const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext, C=window.AudioContext||window.webkitAudioContext;
+  if(!AC||!C) return blob;
+  const ctx=new C(); let buf;
+  try{ buf=await ctx.decodeAudioData(await blob.arrayBuffer()); }finally{ try{ ctx.close(); }catch(e){} }
+  const off=new AC(1, Math.ceil(buf.duration*rate), rate);
+  const src=off.createBufferSource(); src.buffer=buf; src.connect(off.destination); src.start();
+  const out=(await off.startRendering()).getChannelData(0);
+  const n=out.length, ab=new ArrayBuffer(44+n*2), v=new DataView(ab);
+  const w=(o,t)=>{ for(let i=0;i<t.length;i++) v.setUint8(o+i,t.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4,36+n*2,true); w(8,'WAVE'); w(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,'data'); v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){ const x=Math.max(-1,Math.min(1,out[i])); v.setInt16(44+i*2, x<0?x*0x8000:x*0x7fff, true); }
+  return new Blob([ab],{type:'audio/wav'});
+}
 export async function transcribe(blob, qText){
+  if(API.srv&&API.srv.stt&&API.srv.stt.wav&&!/wav|mpeg|mp3|ogg|aac|flac/.test(blob.type)){ try{ blob=await toWav(blob); }catch(e){ /* 그대로 보내 봐요 */ } }
   if(blob.size>3_200_000) throw new Error('녹음 파일이 너무 커요(답변이 너무 길어요).');
   const r=await fetch('/api/stt',{method:'POST',headers:{'Content-Type':'application/json','X-Session':sessionToken()},
     body:JSON.stringify({audio:await blobToB64(blob), mime:blob.type, question:qText})});

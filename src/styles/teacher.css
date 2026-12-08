@@ -1,0 +1,118 @@
+/* ---------- 교사 화면: 모니터링·학생 관리·설정 ---------- */
+.t-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.t-head h3,.t-head h4{margin:0}
+.t-who{font-size:13px;color:var(--ink-2);background:var(--soft);border-radius:999px;padding:4px 12px}
+.ok-box{border:1.5px solid #2f9e6b;background:#effaf4;color:#14532d;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.6}
+.btn.danger,.btn.ghost.danger{color:#b4232d;border-color:#e6a1a6}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.dash-tools select{border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;background:#fff;min-width:120px;max-width:100%}
+
+/* 반 카드 */
+.cls-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 10px}
+.cls-head h4{margin:0}
+.cls-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:12px;margin-bottom:22px}
+.cls-card{border:2px solid var(--ink);border-radius:16px;padding:14px;display:grid;gap:10px;background:#fff;min-width:0}
+.cls-card.closed{border-style:dashed;background:var(--soft)}
+.cls-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cls-card h5{margin:0;font-size:17px}
+.cls-rename{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.cls-rename input{flex:1;min-width:120px;border:1.5px solid var(--line);border-radius:8px;padding:6px 8px}
+.cls-code{display:flex;align-items:baseline;gap:10px}
+.cls-code span{font-size:12px;color:var(--muted);font-weight:700}
+.cls-code b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:26px;letter-spacing:4px}
+.cls-link{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cls-link input{flex:1 1 180px;min-width:0;border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px;background:var(--soft);color:var(--ink-2)}
+.cls-card footer{display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-top:1px dashed var(--line);padding-top:10px}
+.cls-card footer select{border:1.5px solid var(--line);border-radius:8px;padding:4px 6px;font-size:12px;max-width:100%}
+.switch{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;cursor:pointer}
+.switch input{width:38px;height:22px;appearance:none;-webkit-appearance:none;background:var(--line);border-radius:999px;position:relative;flex:none;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.switch input:checked{background:var(--ink)}
+.switch input:checked::after{left:19px}
+.switch input:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+
+/* 학생 표·일괄 작업 */
+.mg-title{margin:4px 0 8px}
+.mg-bulk{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--soft)}
+.mg-move{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mg-bulk select{border:1.5px solid var(--line);border-radius:8px;padding:5px 8px;max-width:100%}
+.mg-table{min-width:620px}
+.mg-table input[type=checkbox]{width:18px;height:18px}
+.pin-inline{font-size:12.5px;background:var(--yellow-soft);border:1.5px solid var(--yellow);border-radius:8px;padding:2px 8px}
+.pin-inline b{letter-spacing:2px;font-size:15px}
+
+/* 설정 카드 */
+.set-card{border:1.5px solid var(--line);border-radius:16px;padding:16px;margin:0 0 16px;background:#fff}
+.set-card h4{margin:0 0 6px;font-size:16px}
+.set-card .lead{margin-bottom:12px}
+.prov{border:0;padding:0;margin:0 0 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:8px}
+.prov label{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;min-width:0}
+.prov label:has(input:checked){border-color:var(--ink);background:var(--yellow-soft);box-shadow:0 2px 0 var(--ink)}
+.prov input{margin-top:3px;flex:none}
+.prov span{display:grid;gap:2px;min-width:0}
+.prov small{font-size:12px;color:var(--muted)}
+.set-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px 14px;margin:0 0 10px}
+.set-grid2 label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--ink-2);min-width:0}
+.set-grid2 label.wide{grid-column:1/-1}
+.set-grid2 input{border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:9px 10px;font-size:14px;min-width:0;width:100%;background:#fff}
+.key-row{display:flex;gap:6px}
+.key-row input{flex:1}
+.voice-opt{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13.5px;margin:0 0 4px}
+.voice-opt>span{font-weight:800;color:var(--ink-2)}
+.voice-opt[hidden]{display:none}
+.adv{margin:8px 0}
+.adv summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--ink-2)}
+.set-actions,.ds-actions,.ds-pick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+#aiMsg,#dsMsg,#legacyMsg{margin-top:6px}
+.file-btn{position:relative;display:inline-flex;align-items:center;border:1.5px dashed var(--ink-2);border-radius:10px;padding:9px 14px;font-weight:800;font-size:14px;cursor:pointer;background:var(--soft);max-width:100%}
+.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.file-btn:focus-within{outline:3px solid var(--yellow)}
+.ds-now{font-size:14px;background:var(--soft);border-radius:10px;padding:8px 12px}
+.ds-prev{border:2px solid var(--ink);border-radius:14px;padding:14px;margin-top:12px;display:grid;gap:10px}
+.ds-prev h5{margin:0;font-size:15px}
+.ds-meta{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px}
+.ds-meta label{display:grid;gap:4px;font-size:13px;font-weight:700}
+.ds-meta input{border:1.5px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+.ds-sum{margin:0;padding-left:1.1em;font-size:14px;display:grid;gap:2px}
+.ds-mode{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;font-size:14px}
+.ds-mode legend{font-weight:800;padding:0 4px}
+.ds-schools{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:8px;max-height:420px;overflow:auto;padding:4px}
+.ds-sch{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.ds-sch p{margin:4px 0 0;line-height:1.5}
+.mini-table{width:100%;border-collapse:collapse;font-size:13px}
+.mini-table td{border-bottom:1px solid var(--soft);padding:5px 6px;vertical-align:top}
+.ds-prev details summary{cursor:pointer;font-weight:700;font-size:14px}
+
+/* 교사 로그인 */
+.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:1.5px solid #dadce0;border-radius:999px;background:#fff;color:#1f1f1f;font-weight:700;font-size:15px;padding:12px 16px;cursor:pointer;margin:6px 0}
+.google-btn:hover{background:#f6f8fc}
+.google-btn[hidden]{display:none}
+.dev-box{display:grid;gap:6px;border:1.5px dashed var(--line);border-radius:12px;padding:10px;margin:8px 0}
+.dev-box[hidden]{display:none}
+.dev-box input{border:1.5px solid var(--line);border-radius:8px;padding:8px}
+/* 초대 QR */
+.qr-dlg{width:min(460px,calc(100vw - 24px));text-align:center}
+.qr-box{width:min(320px,70vw);margin:8px auto;background:#fff;padding:8px;border-radius:12px}
+.qr-box svg{width:100%;height:auto;display:block}
+.qr-code{font-size:16px;margin:4px 0}
+.qr-code b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:34px;letter-spacing:6px;display:block}
+.qr-url{font-size:12px;color:var(--muted);word-break:break-all;margin:0 0 8px}
+
+/* 학생: 입실 화면의 초대받은 반, 머리글 반 이름 */
+.gate-class{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--yellow-soft);border:1.5px solid var(--yellow);border-radius:12px;padding:8px 12px;margin:0 0 12px;font-size:14px}
+.gate-class[hidden]{display:none}
+.gate-class .gc-k{font-size:12px;font-weight:800;color:var(--ink-2)}
+.gate-class b{flex:1;min-width:0}
+#gCodeWrap .time-note{display:block;margin-top:4px}
+#gCode{text-transform:uppercase;letter-spacing:3px;font-weight:800}
+.who-class{font-size:12px;color:var(--ink-2);background:var(--soft);border-radius:6px;padding:1px 6px}
+.who-class:empty{display:none}
+
+@media (max-width:760px){
+  .ds-meta{grid-template-columns:1fr}
+  .cls-code b{font-size:22px}
+  .mg-bulk{gap:8px}
+}
+/* 교사 화면은 내용이 길어서 안쪽 스크롤 없이 페이지 전체로 내려 보게 해요 */
+body.teacher-view .pane{max-height:none;overflow:visible}
+body.teacher-view .panel{overflow:visible}

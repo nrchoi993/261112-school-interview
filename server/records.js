@@ -1,25 +1,28 @@
 /* 학생 기록 구조와 정리(검증) 규칙
-   저장 키
-     stu:<id>        학생 정보 {id, sid, name, salt, hash, temp, createdAt, lastAt, profile, answered, convo, sessions}
-     log:<id>        활동 기록 목록(답변·평가, 코치 대화, 실전 면접 결과). 최근 1500개까지
-     students        교사 대시보드용 요약 {id → {sid, name, school, dept, count, sum, best, recent, crit, live, chats, lastAt, temp}}
-     sess:<token>    학생 로그인 세션 → id (30일)
-     tsess:<token>   교사 로그인 세션 → {mustChange} (12시간)
-     cfg:teacher     교사 비밀번호 {salt, hash, at}
-   id는 '학번|이름' 형태예요. */
+   학생 문서(Firestore students/{id})
+     { uid(교사), classId, sid, name, salt, hash, temp, virtual, profile, answered, convo, sessions, sum, createdAt, lastAt }
+   sum은 교사 대시보드를 빨리 그리려고 따로 들고 있는 요약이에요
+     { school, dept, count, sum, best, recent[], crit{항목→{s,n}}, live, liveAnswers, chats } */
 import { clean, clip } from './util.js';
 
 export const LOG_KEEP = 1500;
 
-export function makeId(sid, name){
-  const s = clean(sid, 12).replace(/\s/g, ''), n = clean(name, 20).replace(/\s/g, '');
-  if(!s || !n) return null;
-  return `${s}|${n}`;
+import { randomBytes } from 'node:crypto';
+export const cleanSid = v => clean(v, 12).replace(/[\s/]/g, '');
+export const cleanName = v => clean(v, 20).replace(/[\s/]/g, '');
+export const newStudentId = () => 's_' + randomBytes(12).toString('base64url');
+
+export function newStudent({ uid, classId, sid, name, salt, hash, virtual, profile, temp }){
+  const now = new Date().toISOString();
+  const rec = { uid, classId: classId || null, sid, name, salt, hash, temp: !!temp, virtual: !!virtual, createdAt: now, lastAt: now,
+    profile: profile || null, answered: [], convo: [], sessions: [] };
+  rec.sum = emptySummary(rec);
+  return rec;
 }
 
 export function publicState(rec){
   return {
-    id: rec.id, sid: rec.sid, name: rec.name, temp: !!rec.temp,
+    id: rec.id, sid: rec.sid, name: rec.name, temp: !!rec.temp, classId: rec.classId || null,
     profile: rec.profile || null, answered: rec.answered || [], convo: rec.convo || [],
     createdAt: rec.createdAt, lastAt: rec.lastAt
   };
@@ -83,7 +86,7 @@ export function cleanEntry(e){
 
 /* 요약 갱신: 대시보드 목록을 빠르게 그리려고 학생별 합계를 따로 들고 있어요 */
 export function emptySummary(rec){
-  return { sid: rec.sid, name: rec.name, virtual: !!rec.virtual, school: '', dept: '', count: 0, sum: 0, best: 0, recent: [], crit: {}, live: 0, liveAnswers: 0, chats: 0, lastAt: rec.lastAt || rec.createdAt, createdAt: rec.createdAt, temp: !!rec.temp };
+  return { school: (rec.profile && rec.profile.schoolName) || '', dept: (rec.profile && rec.profile.dept) || '', count: 0, sum: 0, best: 0, recent: [], crit: {}, live: 0, liveAnswers: 0, chats: 0 };
 }
 export function applyToSummary(sum, entries){
   for(const e of entries){

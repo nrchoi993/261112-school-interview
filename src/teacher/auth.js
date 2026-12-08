@@ -1,20 +1,19 @@
-/* 교사 로그인·교사 모드·교사 비밀번호 바꾸기 */
-import { API } from '../ai/api.js';
-import { bot } from '../chat/chat.js';
-import { $ } from '../lib/dom.js';
-import { AUTH, hideGate } from '../student/auth.js';
-import { DASH, loadDash } from './dashboard.js';
-import { switchTab } from '../ui/tabs.js';
-
-/* =========================================================
-   교사 모드: 학생 대시보드·API 상태는 교사에게만 보여요
-   - 비밀번호 확인은 서버(/api/teacher)에서 해요. 바꾼 비밀번호는 서버 저장소에 해시로 저장돼 어느 기기에서나 같아요.
-   - 처음 비밀번호: Vercel 환경 변수 TEACHER_PASSWORD, 없으면 00000000(들어오면 바로 새 비밀번호를 정해야 해요)
+/* 교사 로그인(구글 계정)·교사 모드
+   - 교사는 구글 계정으로만 들어와요. 브라우저에서 Firebase 구글 로그인 창을 띄우고,
+     받은 ID 토큰을 서버(/api/teacher)가 확인한 뒤 교사 세션(12시간)을 만들어 줘요.
+   - 구글 계정마다 반·학생·AI 설정이 따로 있어요.
    - 로그인 정보는 sessionStorage에 두어 탭을 닫으면 풀리고, 같은 탭에서 새로고침하면 유지돼요.
-   ========================================================= */
+   - 내 컴퓨터에서 Firebase 없이 개발할 때(메모리 저장소)만 '개발용 로그인'(이메일 입력)이 보여요. */
+import { API, loadHealth, setCaps } from '../ai/api.js';
+import { bot } from '../chat/chat.js';
+import { $, esc } from '../lib/dom.js';
+import { AUTH, hideGate } from '../student/auth.js';
+import { switchTab } from '../ui/tabs.js';
+import { loadOverview } from './dashboard.js';
+
 export const TEACHER_KEY = 'hsTeacherToken';
 export const ADMIN = { on:false };
-export const TEACHER = { token:'', mustChange:false, pendingCur:'' };
+export const TEACHER = { token:'', me:null };
 
 export async function postJSON(url, body){
   let r, j=null;
@@ -30,82 +29,100 @@ export const teacherApi = (action, extra) => postJSON('/api/teacher', { action, 
 export function setAdmin(on){
   ADMIN.on=on;
   document.body.classList.toggle('is-admin',on);
-  document.body.classList.toggle('teacher-view', on && !AUTH.virtual);   // 교사 화면: 대시보드만 보여요
+  document.body.classList.toggle('teacher-view', on && !AUTH.virtual);   // 교사 화면: 모니터링·학생 관리·설정만 보여요
   document.querySelectorAll('.admin-only').forEach(el=>{ el.hidden=!on; });
   if(!on){
     if(TEACHER.token) teacherApi('logout');
     TEACHER.token=''; try{ sessionStorage.removeItem(TEACHER_KEY); sessionStorage.removeItem('hsVirtualToken'); }catch(e){}
+    signOutGoogle();
     location.href=location.pathname;                                        // 처음 화면으로 깔끔하게 돌아가요
     return;
   }
-  const btn=$('#adminBtn'); btn.textContent = on ? '교사 모드 종료' : '교사'; btn.setAttribute('aria-pressed',String(on));
-  renderPwInfo();
+  const btn=$('#adminBtn'); btn.textContent='교사 로그아웃'; btn.setAttribute('aria-pressed','true');
 }
 
-export function adminStep(n){
-  $('#adminStep1').hidden = n!==1; $('#adminStep2').hidden = n!==2;
-  $('#adminDlgLead').textContent = n===1 ? '교사 비밀번호를 입력하세요.' : '기본 비밀번호로 들어왔어요. 학생 기록을 지키려면 새 비밀번호(6~40자)를 정해 주세요.';
-  $('#adminSubmit').textContent = n===1 ? '들어가기' : '새 비밀번호 저장';
-  $('#adminMsg').textContent='';
-  (n===1?$('#adminPw'):$('#adminNew')).focus();
+/* ---------- Firebase 구글 로그인 ---------- */
+const FB={ app:null, auth:null, mod:null, loading:null };
+/* 로그인 창을 열기 전에 미리 불러 둬요(버튼을 누른 순간 바로 팝업을 띄워야 휴대폰에서 막히지 않아요) */
+export function preloadFirebase(){
+  const cfg=API.srv&&API.srv.firebase;
+  if(!cfg) return Promise.resolve(false);
+  if(FB.loading) return FB.loading;
+  FB.loading=(async()=>{
+    const [{ initializeApp, getApps }, auth]=await Promise.all([import('firebase/app'), import('firebase/auth')]);
+    FB.app=getApps()[0]||initializeApp(cfg);
+    FB.auth=auth.getAuth(FB.app); FB.mod=auth;
+    try{ await auth.setPersistence(FB.auth, auth.browserSessionPersistence); }catch(e){}   // 구글 로그인은 이 사이트 교사 세션을 만드는 데만 쓰고 바로 로그아웃해요
+    // 휴대폰처럼 팝업이 막혀 '이동 방식'으로 로그인했다가 돌아온 경우
+    try{ const back=await auth.getRedirectResult(FB.auth); if(back&&back.user) await finishGoogle(back.user); }catch(e){}
+    return true;
+  })().catch(e=>{ console.warn('[Firebase]',e); FB.loading=null; return false; });
+  return FB.loading;
 }
+function signOutGoogle(){ try{ if(FB.auth) FB.mod.signOut(FB.auth); }catch(e){} }
+async function finishGoogle(user){
+  const say=t=>{ $('#adminMsg').textContent=t; };
+  say('확인하고 있어요…');
+  const idToken=await user.getIdToken();
+  const r=await postJSON('/api/teacher',{action:'google', idToken});
+  signOutGoogle();
+  if(!r.ok) return say(r.error.message);
+  TEACHER.token=r.token; TEACHER.me=r.teacher;
+  enterTeacher(r.teacher.isNew);
+}
+export async function googleLogin(){
+  const msg=$('#adminMsg');
+  if(!(API.srv&&API.srv.firebase)){ msg.textContent='이 사이트에 Firebase 설정(FIREBASE_WEB_CONFIG)이 아직 없어요. 배포한 선생님이 README의 Firebase 설정을 마쳐야 교사 로그인을 할 수 있어요.'; return; }
+  if(!FB.auth){ msg.textContent='구글 로그인 준비 중…'; await preloadFirebase(); if(!FB.auth){ msg.textContent='구글 로그인 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; return; } }
+  const { GoogleAuthProvider, signInWithPopup, signInWithRedirect }=FB.mod;
+  const provider=new GoogleAuthProvider(); provider.setCustomParameters({ prompt:'select_account' });
+  msg.textContent='구글 로그인 창에서 계정을 골라 주세요…';
+  try{
+    const cred=await signInWithPopup(FB.auth, provider);
+    await finishGoogle(cred.user);
+  }catch(e){
+    const c=String(e&&e.code||'');
+    if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'){ msg.textContent='팝업이 막혀 구글 로그인 화면으로 이동해요…'; return signInWithRedirect(FB.auth, provider); }
+    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request'){ msg.textContent='로그인 창을 닫았어요. 다시 눌러 주세요.'; return; }
+    if(c==='auth/unauthorized-domain') { msg.textContent=`이 주소(${location.host})가 Firebase의 '승인된 도메인'에 없어요. Firebase 콘솔 → Authentication → 설정 → 승인된 도메인에 추가해 주세요.`; return; }
+    if(c==='auth/operation-not-allowed'){ msg.textContent='Firebase에서 Google 로그인이 켜져 있지 않아요. Firebase 콘솔 → Authentication → 로그인 방법에서 Google을 사용 설정해 주세요.'; return; }
+    msg.textContent='구글 로그인에 실패했어요. ('+(c||e.message)+')';
+  }
+}
+async function devLogin(){
+  const email=$('#devEmail').value.trim();
+  const r=await postJSON('/api/teacher',{action:'dev', email, name:$('#devName').value.trim()});
+  if(!r.ok) return $('#adminMsg').textContent=r.error.message;
+  TEACHER.token=r.token; TEACHER.me=r.teacher;
+  enterTeacher(r.teacher.isNew);
+}
+
 export function openAdminDialog(){
-  if(ADMIN.on){ setAdmin(false); bot('<p>교사 모드를 종료했어요.</p>'); return; }
-  const dlg=$('#adminDlg'); ['#adminPw','#adminNew','#adminNew2'].forEach(s=>$(s).value='');
+  if(ADMIN.on){ setAdmin(false); return; }
+  const dlg=$('#adminDlg');
+  const fb=!!(API.srv&&API.srv.firebase), dev=!!(API.srv&&API.srv.devLogin);
+  $('#googleBtn').hidden=!fb; $('#devBox').hidden=!dev;
+  $('#adminMsg').textContent = fb||dev ? '' : '교사 로그인을 쓰려면 배포한 선생님이 Firebase 설정을 마쳐야 해요(README 참고).';
+  if(fb) preloadFirebase();
   if(typeof dlg.showModal==='function') dlg.showModal(); else dlg.setAttribute('open','');
-  adminStep(1);
 }
 export function closeAdminDialog(){ const dlg=$('#adminDlg'); if(dlg.open){ if(dlg.close) dlg.close(); else dlg.removeAttribute('open'); } }
 
-export async function enterTeacher(){
+export async function enterTeacher(isNew){
   closeAdminDialog(); hideGate();
-  if(AUTH.student && !AUTH.virtual){ AUTH.student=null; $('#whoBar').hidden=true; }   // 이 기기의 학생 화면은 잠시 닫아요(교사 모드를 끝내면 다시 열려요)
-  setAdmin(true); switchTab('dash');
+  if(AUTH.student && !AUTH.virtual){ AUTH.student=null; $('#whoBar').hidden=true; }   // 이 기기의 학생 화면은 잠시 닫아요
   try{ sessionStorage.setItem(TEACHER_KEY, TEACHER.token); }catch(e){}
-  loadDash();
+  setAdmin(true);
+  await loadHealth(); setCaps(API.srv.caps);                                         // 이 선생님의 AI 설정 반영
+  await loadOverview();
+  // 처음 가입했거나 AI 키가 없으면 설정 탭부터 안내해요
+  if(isNew || !API.key){ switchTab('settings'); if(isNew) bot('<p>환영해요! 설정 탭에서 AI 회사와 API 키를 넣고, 학생 관리 탭에서 초대 링크를 학생에게 보내 주세요.</p>'); }
+  else switchTab('dash');
 }
-export async function submitAdminLogin(ev){
-  ev.preventDefault();
-  const msg=$('#adminMsg');
-  if(!$('#adminStep2').hidden){
-    const a=$('#adminNew').value, b=$('#adminNew2').value;
-    if(a.length<6||a.length>40||/\s/.test(a)) return msg.textContent='새 비밀번호는 공백 없이 6~40자로 정해 주세요.';
-    if(a!==b) return msg.textContent='새 비밀번호와 확인 칸이 서로 달라요.';
-    const r=await teacherApi('changepw',{cur:TEACHER.pendingCur, pw:a});
-    if(!r.ok) return msg.textContent=r.error.message;
-    TEACHER.pendingCur=''; TEACHER.mustChange=false;
-    bot('<p>교사 비밀번호를 새로 정했어요. 다음부터 어느 기기에서나 새 비밀번호로 들어오세요.</p>');
-    return enterTeacher();
-  }
-  const pw=$('#adminPw').value;
-  if(!pw) return msg.textContent='비밀번호를 입력하세요.';
-  if(API.srv && API.srv.storage==='none') return msg.textContent='서버 저장소(Upstash Redis)가 연결되지 않아 교사 모드를 쓸 수 없어요. Vercel → Storage에서 연결하세요.';
-  msg.textContent='확인하고 있어요…';
-  const r=await postJSON('/api/teacher',{action:'login', pw});
-  if(!r.ok){ $('#adminPw').value=''; $('#adminPw').focus(); return msg.textContent=r.error.message; }
-  TEACHER.token=r.token; TEACHER.mustChange=!!r.mustChange;
-  if(r.mustChange){ TEACHER.pendingCur=pw; return adminStep(2); }
-  enterTeacher();
+export function initTeacherLogin(){
+  $('#googleBtn').onclick=googleLogin;
+  $('#devGo').onclick=devLogin;
+  $('#adminCancel').onclick=closeAdminDialog;
+  $('#adminForm').onsubmit=e=>e.preventDefault();
 }
-
-export function renderPwInfo(){
-  const el=$('#pwInfo'); if(!el) return;
-  el.textContent = DASH.pwChangedAt
-    ? `서버에 저장된 비밀번호를 쓰고 있어요. (마지막 변경: ${new Date(DASH.pwChangedAt).toLocaleString('ko-KR')})`
-    : (API.srv&&API.srv.teacherPwFromEnv ? 'Vercel 환경 변수 TEACHER_PASSWORD의 비밀번호를 쓰고 있어요.' : '');
-}
-
-export async function submitPwChange(ev){
-  ev.preventDefault();
-  const cur=$('#pwCur').value, nw=$('#pwNew').value, nw2=$('#pwNew2').value, msg=$('#pwMsg');
-  const say=(t,ok)=>{ msg.textContent=t; msg.dataset.ok=ok?'1':''; };
-  if(nw.length<6||nw.length>40) return say('새 비밀번호는 6~40자로 정해 주세요.');
-  if(/\s/.test(nw)) return say('새 비밀번호에는 공백을 넣을 수 없어요.');
-  if(nw!==nw2) return say('새 비밀번호와 확인 칸이 서로 달라요.');
-  const r=await teacherApi('changepw',{cur, pw:nw});
-  if(!r.ok) return say(r.error.message);
-  ['#pwCur','#pwNew','#pwNew2'].forEach(s=>{ $(s).value=''; });
-  DASH.pwChangedAt=new Date().toISOString();
-  say('비밀번호를 바꿨어요. 다음부터 어느 기기에서나 새 비밀번호로 들어오세요.', true);
-  renderPwInfo();
-}
+export const teacherName=()=>TEACHER.me?esc(TEACHER.me.name||TEACHER.me.email):'';

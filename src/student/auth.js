@@ -1,6 +1,6 @@
 /* 학생 입실 확인(로그인), 기록 서버 저장, 비밀번호 바꾸기 */
 import { maybeLoginGuide } from '../ui/guide.js';
-import { API } from '../ai/api.js';
+import { API, setCaps } from '../ai/api.js';
 import { bot, resetChat, updateStats } from '../chat/chat.js';
 import { $, esc } from '../lib/dom.js';
 import { liveStop } from '../live/flow.js';
@@ -9,16 +9,18 @@ import { renderMyRecords } from '../records/records.js';
 import { DEFAULT_PROFILE, S, schoolName } from '../state.js';
 import { ADMIN, postJSON } from '../teacher/auth.js';
 import { renderBank, renderGuide, renderSchoolTab } from '../ui/tabs.js';
-import { setTicketOpen, syncTicketUI } from '../ui/ticket.js';
+import { setTicketOpen, syncTicketUI, useDataset } from '../ui/ticket.js';
 
 /* =========================================================
    7. 학생 로그인(입실 확인)·기록 저장
-   - 학번+이름+비밀번호로 들어와요. 처음이면 그 비밀번호로 새 기록이 만들어져요.
-   - 기록은 서버(Upstash Redis)에 저장돼서 다른 브라우저·기기에서도 같은 비밀번호로 불러와요.
+   - 선생님이 보낸 초대 링크(…/?join=코드) 또는 초대 코드 + 학번·이름·비밀번호로 들어와요.
+     처음이면 그 비밀번호로 새 기록이 만들어져요. 학생은 구글 계정이 필요 없어요.
+   - 기록은 서버(Firebase)에 저장돼서 다른 브라우저·기기에서도 같은 비밀번호로 불러와요.
    - 같은 브라우저에서는 30일 동안 자동으로 다시 들어와요(로그아웃하면 지워져요).
    ========================================================= */
 export const STU_KEY='hsStuToken';
-export const AUTH={ student:null, guest:false, gateMode:'login' };   // student: {token, sid, name, temp}
+export const AUTH={ student:null, guest:false, gateMode:'login', join:'' };
+export const JOIN_KEY='ivJoin';   // student: {token, sid, name, temp}
 export const SYNC={ queue:[], timer:null, saveTimer:null, dirty:false };
 export const LOGS=[];                                                  // 내 기록(서버에서 받은 것 + 이번에 추가한 것)
 
@@ -83,7 +85,37 @@ export function showGate(msg){
   const noStore = API.srv && API.srv.storage==='none';
   $('#gateGuest').hidden = !noStore;
   if(noStore){ $('#gateMsg').textContent='지금은 서버 저장소가 연결되지 않아 로그인할 수 없어요. ‘저장 없이 둘러보기’로 연습할 수 있어요(기록은 저장되지 않아요).'; }
-  setTimeout(()=>($('#gSid').value?$('#gPw'):$('#gSid')).focus(),30);
+  renderJoin();
+  setTimeout(()=>(!AUTH.join?$('#gCode'):$('#gSid').value?$('#gPw'):$('#gSid')).focus(),30);
+}
+/* ---------- 초대 코드 ---------- */
+const normCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
+/* 주소의 ?join=코드를 읽어 저장하고, 주소창에서는 지워요(링크를 다시 공유해도 깔끔하게) */
+export function readJoinFromUrl(){
+  const u=new URL(location.href); const c=normCode(u.searchParams.get('join')||u.searchParams.get('c'));
+  if(c){ AUTH.join=c; try{ localStorage.setItem(JOIN_KEY,c); }catch(e){} u.searchParams.delete('join'); u.searchParams.delete('c'); history.replaceState(null,'',u.pathname+(u.search||'')+u.hash); }
+  else{ try{ AUTH.join=normCode(localStorage.getItem(JOIN_KEY)); }catch(e){} }
+  return AUTH.join;
+}
+export async function renderJoin(){
+  const has=!!AUTH.join;
+  $('#gCodeWrap').hidden=has; $('#gClass').hidden=!has;
+  if(!has) return;
+  if(AUTH.joinInfo && AUTH.joinInfo.code===AUTH.join){ paintJoin(); return; }
+  $('#gClassName').textContent='확인하는 중…';
+  const r=await postJSON('/api/student',{action:'class', code:AUTH.join});
+  if(r.ok){ AUTH.joinInfo={...r.class, code:AUTH.join}; paintJoin(); }
+  else if(r.error && r.error.code==='nocode'){ forgetJoin(); $('#gateMsg').textContent=r.error.message; }
+  else $('#gClassName').textContent=AUTH.join;
+}
+function paintJoin(){
+  const j=AUTH.joinInfo;
+  $('#gClassName').textContent=`${j.teacher?j.teacher+' 선생님 · ':''}${j.name}`;
+}
+function forgetJoin(){ AUTH.join=''; AUTH.joinInfo=null; try{ localStorage.removeItem(JOIN_KEY); }catch(e){} $('#gCodeWrap').hidden=false; $('#gClass').hidden=true; }
+export function initJoin(){
+  $('#gCodeChange').onclick=()=>{ forgetJoin(); $('#gCode').value=''; $('#gCode').focus(); };
+  $('#gCode').addEventListener('input',e=>{ const v=normCode(e.target.value); if(v!==e.target.value) e.target.value=v; });
 }
 export function hideGate(){ $('#gate').hidden=true; document.body.style.overflow=''; }
 export function gateMode(m){
@@ -102,6 +134,11 @@ export async function submitGate(ev){
   ev.preventDefault();
   const sid=$('#gSid').value.replace(/\s/g,''), name=$('#gName').value.replace(/\s/g,''), pw=$('#gPw').value, msg=$('#gateMsg');
   const say=(t,ok)=>{ msg.textContent=t; msg.dataset.ok=ok?'1':''; };
+  if(!AUTH.join){
+    const c=normCode($('#gCode').value);
+    if(c.length<4) return say('선생님께 받은 초대 코드를 입력하세요. 초대 링크로 들어오면 자동으로 채워져요.'), $('#gCode').focus();
+    AUTH.join=c;
+  }
   if(!sid) return say('학번을 입력하세요.'), $('#gSid').focus();
   if(!name) return say('이름을 입력하세요.'), $('#gName').focus();
   if(pw.length<4||pw.length>32||/\s/.test(pw)) return say('비밀번호는 공백 없이 4~32자로 정해 주세요.'), $('#gPw').focus();
@@ -110,17 +147,24 @@ export async function submitGate(ev){
     if(AUTH.gateMode==='new'){
       if($('#gPw2').value!==pw) return say('두 비밀번호가 서로 달라요. 다시 입력하세요.');
       say('내 기록을 만들고 있어요…',true);
-      const r=await stuApi('register',{sid,name,pw,profile:{...DEFAULT_PROFILE}});
+      const r=await stuApi('register',{code:AUTH.join,sid,name,pw,profile:{...DEFAULT_PROFILE}});
       if(!r.ok) return say(r.error.message);
-      applyLogin(r,true); loginGuide(r); return;
+      keepJoin(); applyLogin(r,true); loginGuide(r); return;
     }
     say('확인하고 있어요…',true);
-    const r=await stuApi('login',{sid,name,pw});
-    if(r.code==='new') return gateMode('new');
-    if(!r.ok){ $('#gPw').value=''; $('#gPw').focus(); return say(r.error.message); }
-    applyLogin(r,false); loginGuide(r);
+    const r=await stuApi('login',{code:AUTH.join,sid,name,pw});
+    if(r.code==='new'){
+      if(r.open===false) return say('이 반은 지금 새 학생을 받지 않아요. 학번·이름이 맞는지 확인하거나 선생님께 문의하세요.');
+      return gateMode('new');
+    }
+    if(!r.ok){
+      if(r.error && ['needcode','nocode'].includes(r.error.code)){ forgetJoin(); $('#gCode').focus(); return say(r.error.message); }
+      $('#gPw').value=''; $('#gPw').focus(); return say(r.error.message);
+    }
+    keepJoin(); applyLogin(r,false); loginGuide(r);
   }finally{ btn.disabled=false; }
 }
+function keepJoin(){ try{ localStorage.setItem(JOIN_KEY,AUTH.join); }catch(e){} }
 /* 로그인하면 사용 안내를 보여 줘요(임시 비밀번호라 비밀번호부터 바꿔야 할 때는 건너뛰어요) */
 function loginGuide(r){ const st=r.state; if(st&&!st.temp) maybeLoginGuide(st.sid+'|'+st.name); }
 export function applyLogin(r, created, opts){
@@ -128,9 +172,12 @@ export function applyLogin(r, created, opts){
   AUTH.student={ token:r.token||AUTH.student&&AUTH.student.token, sid:st.sid, name:st.name, temp:st.temp };
   AUTH.guest=false;
   if(!(opts&&opts.virtual)) try{ localStorage.setItem(STU_KEY, AUTH.student.token); }catch(e){}   // 가상 학생은 이 기기 자동 로그인에 남기지 않아요
-  // 저장된 정보 불러오기
-  const p=st.profile||{}; delete p.schoolName;
+  // 선생님이 공문으로 고친 학교·학과·일정이 있으면 그 자료로 바꿔요
+  const p=st.profile||{}; const savedName=p.schoolName||''; delete p.schoolName;
   S.profile={...DEFAULT_PROFILE, ...(created?{}:p)};
+  useDataset(r.dataset||null, savedName);
+  if(r.caps) setCaps(r.caps);
+  AUTH.classInfo={ className:st.className||'', teacherName:st.teacherName||'' };
   try{ localStorage.setItem('hsInterviewProfile3',JSON.stringify(S.profile)); }catch(e){}
   S.answered=new Set(st.answered||[]);
   S.convo=st.convo||[];
@@ -138,6 +185,7 @@ export function applyLogin(r, created, opts){
   S.history=LOGS.filter(e=>e.type==='answer').map(e=>({id:e.qid,q:e.q,total:e.total,crit:e.crit.map(c=>({name:c.name,score:c.score}))}));
   syncTicketUI(); setTicketOpen(!S.profile.dept); updateStats(); renderBank(); renderSchoolTab(); renderGuide();
   $('#whoBar').hidden=false; $('#whoName').textContent=`${st.sid} ${st.name}`;
+  $('#whoClass').textContent = st.className ? st.className : '';
   $('#ticketNo').textContent=st.sid;
   setSync('ok');
   hideGate(); ['#gPw','#gPw2'].forEach(s=>$(s).value='');

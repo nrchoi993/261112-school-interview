@@ -26,7 +26,8 @@
 
 /* 교사 화면: 대시보드만 보이고, 가상 학생으로 들어갔을 때만 학생 메뉴가 보여요 */
 body.teacher-view .ticket{display:none}
-body.teacher-view .wrap{grid-template-columns:1fr}
+body.teacher-view .wrap{grid-template-columns:minmax(0,1fr)}
+body.teacher-view .panel{min-width:0}
 body.teacher-view .tabs [data-student]{display:none}
 body.as-virtual .admin-only,body.as-virtual #adminBtn,body.as-virtual #logoutBtn,body.as-virtual #myPwBtn{display:none!important}
 .vbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;background:var(--yellow);color:var(--ink);font-size:13.5px;padding:8px 16px;box-shadow:0 2px 0 var(--ink)}

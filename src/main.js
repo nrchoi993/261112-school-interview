@@ -8,6 +8,7 @@ import './styles/live.css';
 import './styles/records.css';
 import './styles/dashboard.css';
 import './styles/guide.css';
+import './styles/teacher.css';
 import './styles/mobile.css';
 import { API, loadHealth, renderApiPanel, renderApiPill } from './ai/api.js';
 import { groundImproved } from './ai/grounding.js';
@@ -21,9 +22,13 @@ import { mountInterviewers } from './live/interviewers.js';
 import { LIVE, renderLiveEnv } from './live/state.js';
 import { S } from './state.js';
 import { initGuide, maybeFirstVisitGuide, openGuide } from './ui/guide.js';
-import { applyLogin, AUTH, closeStuPw, gateMode, hideGate, initStuPwDialog, initSyncBeacon, logout, LOGS, openStuPw, showGate, STU_KEY, stuApi, submitGate, submitStuPw } from './student/auth.js';
-import { ADMIN, closeAdminDialog, openAdminDialog, setAdmin, submitAdminLogin, submitPwChange, TEACHER, TEACHER_KEY, teacherApi } from './teacher/auth.js';
-import { initDashboard, loadDash } from './teacher/dashboard.js';
+import { applyLogin, AUTH, closeStuPw, gateMode, hideGate, initJoin, initStuPwDialog, initSyncBeacon, logout, LOGS, openStuPw, readJoinFromUrl, showGate, STU_KEY, stuApi, submitGate, submitStuPw } from './student/auth.js';
+import { ADMIN, initTeacherLogin, openAdminDialog, setAdmin, TEACHER, TEACHER_KEY, teacherApi } from './teacher/auth.js';
+import { initDashboard, loadOverview } from './teacher/dashboard.js';
+import { initManage } from './teacher/manage.js';
+import { initSettings } from './teacher/settings.js';
+import { paintDataset } from './data/dataset.js';
+import { setCaps } from './ai/api.js';
 import { initBank, initSchoolFilters, initTabs, renderBank, renderGuide, renderSchoolTab, switchTab } from './ui/tabs.js';
 import { initTicket, initTicketToggle, setDept, setSchool, updateTicketSum } from './ui/ticket.js';
 import { initVirtual, restoreVirtual } from './teacher/virtual.js';
@@ -31,18 +36,14 @@ import { initVirtual, restoreVirtual } from './teacher/virtual.js';
 /* =========================================================
    6. 시작
    ========================================================= */
-mountInterviewers(); initChat(); initTabs(); initSyncBeacon(); initStuPwDialog(); initGuide(()=>openGuide({ teacher: ADMIN.on && !AUTH.virtual, who: AUTH.student&&!AUTH.virtual&&AUTH.student.sid ? AUTH.student.sid+'|'+AUTH.student.name : '' })); initDashboard(); initLive(); initVirtual();
+mountInterviewers(); initChat(); initTabs(); initSyncBeacon(); initStuPwDialog(); initGuide(()=>openGuide({ teacher: ADMIN.on && !AUTH.virtual, who: AUTH.student&&!AUTH.virtual&&AUTH.student.sid ? AUTH.student.sid+'|'+AUTH.student.name : '' })); initDashboard(); initManage(); initSettings(); initTeacherLogin(); initJoin(); initLive(); initVirtual(); paintDataset();
 initTicket(); initTicketToggle(); initBank(); initSchoolFilters(); renderBank(); renderSchoolTab(); renderGuide();
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{ renderGuide(); updateTicketSum(); }));
 
 $('#resetBtn').onclick=()=>resetChat();
 $('#apiTestBtn').onclick=testConnection;
-$('#apiPill').onclick=()=>switchTab('api');
+$('#apiPill').onclick=()=>switchTab('settings');
 $('#adminBtn').onclick=openAdminDialog;
-$('#adminForm').onsubmit=submitAdminLogin;
-$('#adminCancel').onclick=closeAdminDialog;
-$('#adminExitBtn').onclick=()=>{ setAdmin(false); bot('<p>교사 모드를 종료했어요.</p>'); };
-$('#pwForm').onsubmit=submitPwChange;
 $('#gateForm').onsubmit=submitGate;
 $('#gateBack').onclick=()=>{ gateMode('login'); $('#gPw').value=''; $('#gPw').focus(); };
 $('#gateTeacher').onclick=openAdminDialog;
@@ -55,17 +56,19 @@ $('#stuPwCancel').onclick=closeStuPw;
 $('#homeLink').onclick=e=>{ e.preventDefault(); location.href=location.pathname; };
 
 (async function boot(){
+  readJoinFromUrl();                                   // 초대 링크(?join=코드)로 들어왔으면 코드를 기억해요
   await loadHealth();
   renderApiPill(); renderApiPanel(); renderLiveEnv();
   let tt=''; try{ tt=sessionStorage.getItem(TEACHER_KEY)||''; }catch(e){}
   if(tt && API.srv.storage!=='none'){                 // 같은 탭에서 새로고침하면 교사 모드 유지
     TEACHER.token=tt;
     const r=await teacherApi('check');
-    if(r.ok && !r.mustChange){
-      hideGate();
+    if(r.ok){
+      TEACHER.me=r.teacher; hideGate();
       if(await restoreVirtual()) setAdmin(true);          // 가상 학생 화면을 보던 중이면 그대로
       else{ setAdmin(true); switchTab('dash'); }
-      loadDash();
+      if(r.caps && !AUTH.virtual) setCaps(r.caps);
+      loadOverview();
     } else { TEACHER.token=''; try{ sessionStorage.removeItem(TEACHER_KEY); }catch(e){} }
   }
   let st=''; try{ st=localStorage.getItem(STU_KEY)||''; }catch(e){}

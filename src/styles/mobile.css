@@ -112,7 +112,7 @@
   .ans-main{border-right:0;border-bottom:1px solid var(--line)}
   .ans-head .q{min-width:0;font-size:14.5px}
   .live-setup{padding:12px}
-  .set-grid{grid-template-columns:1fr 1fr;gap:8px 10px}
+  .set-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px}
 
   /* 기록·대시보드 */
   .kpis{grid-template-columns:repeat(2,1fr)}

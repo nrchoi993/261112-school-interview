@@ -2,6 +2,7 @@
 import { bot, idleChips } from '../chat/chat.js';
 import { deptTrack, ivPoints, SCHOOLS } from '../data/schools.js';
 import { TRACKS } from '../data/tracks.js';
+import { applyDataset, DATASET } from '../data/dataset.js';
 import { $, esc } from '../lib/dom.js';
 import { curSchool, S, saveProfile, schoolName } from '../state.js';
 import { renderBank, renderSchoolTab, switchTab } from './tabs.js';
@@ -12,9 +13,25 @@ import { renderBank, renderSchoolTab, switchTab } from './tabs.js';
 export const ALL_DEPTS=[...new Set(SCHOOLS.flatMap(s=>s.d.map(([d])=>d)).filter(d=>!/공통/.test(d)))].sort((a,b)=>a.localeCompare(b,'ko'));
 export function schoolsWithDept(d){return SCHOOLS.filter(s=>s.d.some(([x])=>x===d));}
 
+export function schoolOptions(){
+  $('#schoolSel').innerHTML='<option value="">선택 안 함</option>'+SCHOOLS.map((s,i)=>`<option value="${i}">${esc(s.n)}</option>`).join('')+'<option value="custom">목록에 없음 · 직접 입력</option>';
+}
+/* 선생님이 고친 입시 자료로 바꾸기: 고르던 학교는 이름으로 다시 찾아요 */
+export function useDataset(ds, savedSchoolName){
+  const prev = savedSchoolName || schoolName();
+  applyDataset(ds);
+  schoolOptions();
+  if(S.profile.schoolIdx!=='' && S.profile.schoolIdx!=='custom'){
+    const i=SCHOOLS.findIndex(s=>s.n===prev);
+    if(i>=0) S.profile.schoolIdx=String(i);
+    else if(prev){ S.profile.schoolIdx='custom'; S.profile.custom=prev; }
+    else S.profile.schoolIdx='';
+  }
+  syncTicketUI();
+}
 export function initTicket(){
   const ss=$('#schoolSel');
-  ss.innerHTML='<option value="">선택 안 함</option>'+SCHOOLS.map((s,i)=>`<option value="${i}">${esc(s.n)}</option>`).join('')+'<option value="custom">목록에 없음 · 직접 입력</option>';
+  schoolOptions();
   const ts=$('#trackSel');
   ts.innerHTML=Object.entries(TRACKS).map(([k,t])=>`<option value="${k}">${esc(t.name)}</option>`).join('');
   syncTicketUI();
@@ -28,7 +45,7 @@ export function initTicket(){
   document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
     S.profile.type=b.dataset.type; saveProfile();
     document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-    if(b.dataset.type==='일반') bot('<p>2027학년도 서울 특성화고 일반전형은 면접 없이 중학교 고입전형 총점(내신) 순으로 선발해요. 면접은 특별전형에서만 봐요. 특별전형에 떨어져도 일반전형에 다시 지원할 수 있으니 면접 연습은 해 두면 좋아요.</p>');
+    if(b.dataset.type==='일반') bot(`<p>${DATASET.year}학년도 서울 특성화고 일반전형은 면접 없이 중학교 고입전형 총점(내신) 순으로 선발해요. 면접은 특별전형에서만 봐요. 특별전형에 떨어져도 일반전형에 다시 지원할 수 있으니 면접 연습은 해 두면 좋아요.</p>`);
   });
 }
 
@@ -42,7 +59,7 @@ export function syncTicketUI(){
   refreshDeptList(); renderTrackBadge();
 }
 
-/* 학과 목록: 학교를 고르면 그 학교 학과, 고르지 않으면 67개교 전체 학과 */
+/* 학과 목록: 학교를 고르면 그 학교 학과, 고르지 않으면 전체 학교의 학과 */
 export function refreshDeptList(){
   const s=curSchool(), sel=$('#deptSel'), inp=$('#deptIn');
   if(S.profile.schoolIdx==='custom'){

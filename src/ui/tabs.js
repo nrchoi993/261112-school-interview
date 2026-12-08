@@ -1,9 +1,11 @@
 /* 탭 전환, 질문 은행, 학교·학과 정보, 전형 일정·D-day */
 import { askQ } from '../chat/chat.js';
 import { CATS, Q } from '../data/questions.js';
+import { liveTabEnter, liveTabLeave } from '../live/flow.js';
 import { SCHED } from '../data/schedule.js';
 import { SCHOOLS, schoolTracks } from '../data/schools.js';
 import { TRACKS } from '../data/tracks.js';
+import { DATASET } from '../data/dataset.js';
 import { $, esc } from '../lib/dom.js';
 import { renderLiveEnv } from '../live/state.js';
 import { renderMyRecords } from '../records/records.js';
@@ -14,7 +16,7 @@ export function switchTab(name){
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id==='tab-'+name));
   if(name==='records') renderMyRecords();
-  if(name==='live') renderLiveEnv();
+  if(name==='live'){ renderLiveEnv(); liveTabEnter(); } else liveTabLeave();
 }
 export function initTabs(){ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab)); }
 
@@ -83,10 +85,14 @@ export function renderGuide(){
   const t=today();
   let nowIdx=SCHED.findIndex(x=>parse(x.e)>=t);
   $('#timeline').innerHTML=SCHED.map((x,i)=>`<li class="${i===nowIdx?'now':''}"><b>${x.t}</b><span>${x.s}</span></li>`).join('');
-  const target=S.profile.type==='일반'?SCHED[3]:SCHED[1];
+  if(!SCHED.length){ $('#dday').innerHTML=''; return; }
+  // 일정 이름으로 찾아요(선생님이 공문으로 고친 일정은 순서가 다를 수 있어요)
+  const target = S.profile.type==='일반'
+    ? (SCHED.find(x=>/일반/.test(x.t)&&/접수/.test(x.t)) || SCHED.find(x=>/일반/.test(x.t)) || SCHED[0])
+    : (SCHED.find(x=>/면접/.test(x.t)) || SCHED.find(x=>/특별/.test(x.t)) || SCHED[0]);
   const diff=Math.round((parse(target.d)-t)/86400000);
   const box=$('#dday');
   if(diff>0) box.innerHTML=`<b>D-${diff}</b><span>${target.t}까지<em>${target.s.split(',')[0]}</em></span>`;
   else if(parse(target.e)>=t) box.innerHTML=`<b>D-DAY</b><span>${target.t} 기간<em>${target.s.split(',')[0]}</em></span>`;
-  else box.innerHTML=`<b>완료</b><span>2027학년도 ${target.t}<em>일정이 끝났어요</em></span>`;
+  else box.innerHTML=`<b>완료</b><span>${DATASET.year}학년도 ${target.t}<em>일정이 끝났어요</em></span>`;
 }

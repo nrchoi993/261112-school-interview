@@ -69,7 +69,7 @@ export async function aiChat(){
 
 export async function testConnection(){
   if(S.busy) return;
-  if(!API.key){ setApiStatus('nokey'); bot('<p>서버에 API 키가 없어요. Vercel → Settings → Environment Variables에 <code>OPENAI_API_KEY</code>를 넣고 다시 배포(Redeploy)하세요. 내 컴퓨터에서는 <code>.env.local</code>에 넣고 <code>npm run dev</code>를 다시 시작하세요.</p>'); return; }
+  if(!API.key){ setApiStatus('nokey'); bot('<p>아직 AI 키가 없어요. 교사 화면 → 설정에서 AI 회사와 API 키를 넣어 주세요.</p>'); return; }
   setBusy(true,'API 연결을 확인하고 있어요…');
   try{
     const { text } = await callResponses({
