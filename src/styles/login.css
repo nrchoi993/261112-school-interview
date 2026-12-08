@@ -23,3 +23,8 @@
 .who .reset-btn{background:#fff}
 .sync-dot{font-size:11.5px;color:var(--muted)}
 .sync-dot[data-s="err"]{color:var(--coral);font-weight:700}
+/* 초대 코드: 입력한 글자만 넓게, 안내 글(placeholder)은 보통 글자로 */
+#gCode:placeholder-shown{letter-spacing:0;font-weight:400;text-transform:none}
+#gCode::placeholder{letter-spacing:0;font-weight:400}
+.setup-why{display:block;margin-top:6px;font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.setup-why a{color:inherit;text-decoration:underline}

@@ -12,15 +12,43 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 
+/* 환경 변수 값 읽기: 붙여 넣을 때 흔한 실수(앞뒤 따옴표, 따옴표로 한 번 더 감싼 JSON, base64)를 너그럽게 받아요 */
+function looseJson(raw){
+  let t = String(raw || '').trim();
+  if(!t) return { empty:true };
+  try{ const v = JSON.parse(t); if(v && typeof v === 'object') return { value: v }; if(typeof v === 'string') t = v.trim(); }catch(e){}   // 바로 읽히면 그대로(문자열로 한 번 더 감싼 JSON도)
+  if(/^['"`]/.test(t) && t[t.length - 1] === t[0] && !t.startsWith('{')) t = t.slice(1, -1).trim();   // 'xxx' "xxx"
+  if(!t.startsWith('{') && /^[A-Za-z0-9+/=\s]+$/.test(t)){ try{ t = Buffer.from(t, 'base64').toString('utf8').trim(); }catch(e){} }
+  // const firebaseConfig = { apiKey: "..." }; 처럼 자바스크립트 그대로 붙여 넣은 경우
+  const m = t.match(/\{[\s\S]*\}/); if(m) t = m[0];
+  for(let i = 0; i < 2; i++){
+    try{ const v = JSON.parse(t); if(typeof v === 'string'){ t = v; continue; } return { value: v }; }
+    catch(e){
+      const js = t.replace(/\/\/[^\n]*/g, '').replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":').replace(/'([^'\\]*)'/g, '"$1"').replace(/,\s*}/g, '}');
+      try{ return { value: JSON.parse(js) }; }catch(e2){ return { error:'JSON 형식이 아니에요' }; }
+    }
+  }
+  return { error:'JSON 형식이 아니에요' };
+}
+const DIAG = { sa:'missing', web:'missing' };
 function serviceAccount(){
-  const raw = String(process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
-  if(!raw) return null;
-  try{
-    const txt = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
-    const sa = JSON.parse(txt);
-    if(sa.private_key) sa.private_key = String(sa.private_key).replace(/\\n/g, '\n');   // 줄바꿈이 \n 글자로 들어간 경우
-    return sa.client_email && sa.private_key ? sa : null;
-  }catch(e){ return null; }
+  const r = looseJson(process.env.FIREBASE_SERVICE_ACCOUNT);
+  if(r.empty){ DIAG.sa = 'missing'; return null; }
+  if(r.error){ DIAG.sa = 'invalid: ' + r.error; return null; }
+  const sa = r.value;
+  if(sa.private_key) sa.private_key = String(sa.private_key).replace(/\\n/g, '\n');   // 줄바꿈이 \n 글자로 들어간 경우
+  if(sa.apiKey && !sa.private_key){ DIAG.sa = 'invalid: 웹 앱 설정(firebaseConfig)을 넣은 것 같아요. 서비스 계정 비공개 키(JSON 파일 내용)를 넣어야 해요'; return null; }
+  if(sa.type && sa.type !== 'service_account'){ DIAG.sa = 'invalid: 서비스 계정 키가 아니에요(웹 앱 설정을 넣은 것 같아요)'; return null; }
+  if(!sa.client_email || !sa.private_key || !sa.project_id){ DIAG.sa = 'invalid: client_email·private_key·project_id 중 빠진 것이 있어요'; return null; }
+  DIAG.sa = 'ok';
+  return sa;
+}
+/* 배포 점검용: 비밀 값은 빼고, 무엇이 비었는지·틀렸는지만 알려 줘요 */
+export function setupDiag(){
+  const sa = serviceAccount(); webConfig();
+  return { serviceAccount: DIAG.sa, webConfig: DIAG.web, projectId: sa ? sa.project_id : '',
+    webProjectId: (webConfig() || {}).projectId || '', appSecret: String(process.env.APP_SECRET || '').length >= 32 ? 'ok' : (process.env.APP_SECRET ? 'invalid: 32자보다 짧아요' : 'missing'),
+    ownerEmail: process.env.OWNER_EMAIL ? 'ok' : 'missing' };
 }
 
 export function firebaseReady(){ return !!(globalThis.__ivTestFirestore || serviceAccount()); }   // __ivTestFirestore: 자동 테스트용 가짜 저장소
@@ -54,14 +82,13 @@ export async function verifyGoogle(idToken){
 
 /* 브라우저용 Firebase 설정(공개 값) */
 export function webConfig(){
-  const raw = String(process.env.FIREBASE_WEB_CONFIG || '').trim();
-  if(raw){
-    try{
-      const c = JSON.parse(raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8'));
-      if(c.apiKey && c.projectId) return { apiKey:c.apiKey, authDomain:c.authDomain || `${c.projectId}.firebaseapp.com`, projectId:c.projectId, appId:c.appId || '' };
-    }catch(e){}
-  }
-  const apiKey = process.env.FIREBASE_API_KEY, projectId = process.env.FIREBASE_PROJECT_ID || (serviceAccount() || {}).project_id;
-  if(apiKey && projectId) return { apiKey, authDomain: process.env.FIREBASE_AUTH_DOMAIN || `${projectId}.firebaseapp.com`, projectId, appId: process.env.FIREBASE_APP_ID || '' };
+  const r = looseJson(process.env.FIREBASE_WEB_CONFIG);
+  if(!r.empty && !r.error){
+    const c = r.value;
+    if(c.apiKey && c.projectId){ DIAG.web = 'ok'; return { apiKey:c.apiKey, authDomain:c.authDomain || `${c.projectId}.firebaseapp.com`, projectId:c.projectId, appId:c.appId || '' }; }
+    DIAG.web = c.type === 'service_account' ? 'invalid: 서비스 계정 키를 넣은 것 같아요(웹 앱 설정 firebaseConfig를 넣어야 해요)' : 'invalid: apiKey·projectId가 없어요';
+  } else DIAG.web = r.empty ? 'missing' : 'invalid: ' + r.error;
+  const apiKey = process.env.FIREBASE_API_KEY, projectId = process.env.FIREBASE_PROJECT_ID;
+  if(apiKey && projectId){ DIAG.web = 'ok'; return { apiKey, authDomain: process.env.FIREBASE_AUTH_DOMAIN || `${projectId}.firebaseapp.com`, projectId, appId: process.env.FIREBASE_APP_ID || '' }; }
   return null;
 }

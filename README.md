@@ -59,6 +59,20 @@ GitHub에 올리고 **Vercel**로 배포해요.
 > - `vercel.json`은 서버 함수 최대 실행 시간을 300초로 두었어요(공문 읽기가 1~3분 걸려서). 배포할 때 실행 시간 오류가 나면 `300`을 `60`으로 바꾸세요(그러면 아주 긴 요강은 나눠서 올려야 해요).
 > - 교사 로그인 창이 ‘승인되지 않은 도메인’ 오류를 내면 1-1의 3번 ‘승인된 도메인’을 확인하세요.
 
+### 1-2-1. 배포 뒤 ‘서버 저장소가 연결되지 않아’라고 나올 때
+배포한 주소 끝에 **`/api/health?check=1`**을 붙여 열어 보세요(예: `https://interview-bot.vercel.app/api/health?check=1`). 비밀 값은 보이지 않고 상태만 보여요.
+
+| 보이는 값 | 뜻과 해결 |
+| --- | --- |
+| `"serviceAccount":"missing"` | `FIREBASE_SERVICE_ACCOUNT`가 없어요. 넣었다면 **Production** 환경에 체크했는지 보고, **Redeploy**를 눌러야 적용돼요. |
+| `"serviceAccount":"invalid: …"` | 값이 잘렸거나 다른 것을 넣었어요. 서비스 계정 JSON 파일을 메모장으로 열어 `{`부터 `}`까지 **전체**를 붙여 넣으세요(여러 줄 그대로 괜찮아요). |
+| `"webConfig":"missing"` / `invalid` | `FIREBASE_WEB_CONFIG`를 확인하세요. `const firebaseConfig = {…}` 자바스크립트를 그대로 붙여도 읽어요. |
+| `"projectId"`와 `"webProjectId"`가 다름 | 두 값이 서로 다른 Firebase 프로젝트에서 왔어요. 같은 프로젝트 것으로 맞춰 주세요. |
+| `"appSecret":"missing"` | `APP_SECRET`(32자 이상)이 없어요. 학생 로그인은 되지만 교사가 AI 키를 저장할 수 없어요. |
+| `"firestore": "…데이터베이스가 아직 없어요"` | Firebase 콘솔 → Firestore Database → **데이터베이스 만들기**를 해 주세요. |
+| `"firestore":"ok"`, `"storage":"firestore"` | 연결 완료. 사이트를 새로고침하세요. |
+| 페이지가 안 열리거나 500 오류 | Vercel → Deployments → 최근 배포 → **Functions / Logs**에서 오류를 확인하세요. |
+
 ### 1-3. Netlify에 올리기 (같은 GitHub 저장소로)
 1. Netlify → **Add new project → Import an existing project** → GitHub 저장소 선택. 빌드 설정은 `netlify.toml`에 있어서 따로 바꿀 것이 없어요(빌드 `npm run build`, 공개 폴더 `dist`, 함수 폴더 `netlify/functions`).
 2. **Project configuration → Environment variables**에 Vercel과 **같은 이름·같은 값**을 넣어요: `FIREBASE_SERVICE_ACCOUNT`, `FIREBASE_WEB_CONFIG`, `APP_SECRET`(Vercel과 **같은 값**이어야 두 사이트에서 교사 API 키를 함께 쓸 수 있어요), `OWNER_EMAIL`, (선택) `KV_REST_API_URL`·`KV_REST_API_TOKEN`.
